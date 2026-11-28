@@ -36,6 +36,20 @@ npm run dev
 ```
 Open `http://localhost:5173`. Vite proxies `/api` and `/media` to `http://127.0.0.1:8000`.
 
+## Deploying to Vercel
+
+CivicMind AI includes Vercel configurations and dependencies for deploying **Frontend** and **Backend** as separate Vercel projects:
+
+### Frontend (`frontend/`)
+1. Root Directory: `frontend` (configured via `frontend/vercel.json` for Vite + React Router SPA rewrites, with `vercel` in `devDependencies`).
+2. Environment Variable: set `VITE_API_URL=https://<your-backend>.vercel.app/api` (see `frontend/.env.example`).
+3. Deploy via CLI: `cd frontend && npx vercel --prod`.
+
+### Backend (`backend/`)
+1. Root Directory: `backend` (configured via `backend/vercel.json` + `backend/api/index.py` + `whitenoise` in `backend/requirements.txt`).
+2. Environment Variables: set `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=False`, `DB_ENGINE=mysql`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` (a remote MySQL database is required on Vercel for persistent storage).
+3. Run migrations & seed against your remote DB: `python manage.py migrate && python manage.py seed_civicmind`.
+
 ## Demo Credentials
 | Role | Username | Password |
 | --- | --- | --- |

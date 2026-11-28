@@ -18,8 +18,12 @@ class ComplaintClassifier:
 
     def __init__(self):
         self.model_dir = Path(getattr(settings, "AI_MODEL_DIR", Path(__file__).resolve().parent / "artifacts"))
-        self.model_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            self.model_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            self.model_dir = Path("/tmp")
         self.model_path = self.model_dir / self.ARTIFACT_NAME
+        self.tmp_model_path = Path("/tmp") / self.ARTIFACT_NAME
         self.pipeline = None
 
     def _build_pipeline(self) -> Pipeline:
@@ -77,21 +81,27 @@ class ComplaintClassifier:
             "sample_count": len(samples),
             "classes": list(pipeline.classes_),
         }
-        joblib.dump(payload, self.model_path)
+        saved_path = self.model_path
+        try:
+            joblib.dump(payload, self.model_path)
+        except OSError:
+            saved_path = self.tmp_model_path
+            joblib.dump(payload, self.tmp_model_path)
         return {
             "accuracy": round(eval_accuracy, 4),
             "sample_count": len(samples),
             "classes": list(pipeline.classes_),
-            "model_path": str(self.model_path),
+            "model_path": str(saved_path),
         }
 
     def load_or_train(self):
         if self.pipeline is not None:
             return self.pipeline
-        if self.model_path.exists():
-            payload = joblib.load(self.model_path)
-            self.pipeline = payload["pipeline"]
-            return self.pipeline
+        for candidate in (self.tmp_model_path, self.model_path):
+            if candidate.exists():
+                payload = joblib.load(candidate)
+                self.pipeline = payload["pipeline"]
+                return self.pipeline
         self.train()
         return self.pipeline
 
