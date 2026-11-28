@@ -14,18 +14,18 @@ from .training_data import CATEGORIES
 class AnalyzeComplaintView(APIView):
     """Run live AI Intelligence Engine analysis on draft complaint text, GPS, and image."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.AllowAny]
 
     def post(self, request):
-        title = request.data.get("title", "")
-        description = request.data.get("description", "")
+        title = (request.data.get("title") or "").strip()
+        description = (request.data.get("description") or "").strip()
         lat_raw = request.data.get("latitude")
         lon_raw = request.data.get("longitude")
         image_file = request.FILES.get("image")
 
         try:
-            latitude = float(lat_raw) if lat_raw not in (None, "", "null") else None
-            longitude = float(lon_raw) if lon_raw not in (None, "", "null") else None
+            latitude = float(lat_raw) if lat_raw not in (None, "", "null", "undefined") else None
+            longitude = float(lon_raw) if lon_raw not in (None, "", "null", "undefined") else None
         except (TypeError, ValueError):
             latitude, longitude = None, None
 

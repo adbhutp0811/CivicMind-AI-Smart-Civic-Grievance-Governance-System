@@ -6,8 +6,9 @@ const AuthContext = createContext(null)
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     try {
+      const token = localStorage.getItem('civicmind_access')
       const raw = localStorage.getItem('civicmind_user')
-      return raw ? JSON.parse(raw) : null
+      return token && raw ? JSON.parse(raw) : null
     } catch {
       return null
     }
@@ -31,6 +32,7 @@ export function AuthProvider({ children }) {
   const refreshProfile = useCallback(async () => {
     const token = localStorage.getItem('civicmind_access')
     if (!token) {
+      clearSession()
       setLoading(false)
       return
     }
@@ -48,6 +50,12 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     refreshProfile()
   }, [refreshProfile])
+
+  useEffect(() => {
+    const onExpired = () => clearSession()
+    window.addEventListener('civicmind:auth-expired', onExpired)
+    return () => window.removeEventListener('civicmind:auth-expired', onExpired)
+  }, [clearSession])
 
   const login = async ({ identifier, password, expected_role }) => {
     const res = await api.post('/auth/login/', { identifier, password, expected_role })

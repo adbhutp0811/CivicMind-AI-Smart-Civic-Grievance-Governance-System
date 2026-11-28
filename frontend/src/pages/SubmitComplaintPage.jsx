@@ -71,8 +71,9 @@ export default function SubmitComplaintPage() {
       if (!categoryId && res.data.routing?.category_id) {
         setCategoryId(String(res.data.routing.category_id))
       }
-    } catch {
-      setError('AI preview failed. You can still submit your complaint directly.')
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setError(detail || 'AI preview failed. You can still submit your complaint directly.')
     } finally {
       setAnalyzing(false)
     }
@@ -96,8 +97,12 @@ export default function SubmitComplaintPage() {
       const res = await api.post('/complaints/', fd)
       navigate(`/complaints/${res.data.id}`)
     } catch (err) {
-      const detail = err.response?.data?.detail || 'Failed to submit complaint. Check all required fields.'
-      setError(detail)
+      if (err.response?.status === 401) {
+        setError('Your session expired or is not authenticated. Please sign in again.')
+      } else {
+        const detail = err.response?.data?.detail || 'Failed to submit complaint. Check all required fields.'
+        setError(detail)
+      }
     } finally {
       setSubmitting(false)
     }

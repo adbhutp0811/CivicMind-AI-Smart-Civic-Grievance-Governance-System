@@ -16,8 +16,8 @@ class ImageAnalyzer:
                 "visual_tags": [],
             }
 
+        pos = image_file.tell() if hasattr(image_file, "tell") else 0
         try:
-            pos = image_file.tell() if hasattr(image_file, "tell") else None
             img = Image.open(image_file).convert("RGB")
             width, height = img.size
 
@@ -53,9 +53,6 @@ class ImageAnalyzer:
 
             quality_status = "Clear & Verifiable" if texture_score >= 0.03 else "Low Clarity"
 
-            if pos is not None and hasattr(image_file, "seek"):
-                image_file.seek(pos)
-
             return {
                 "has_image": True,
                 "resolution": f"{width}x{height}",
@@ -72,6 +69,12 @@ class ImageAnalyzer:
                 "visual_tags": [],
                 "error": str(exc),
             }
+        finally:
+            if hasattr(image_file, "seek"):
+                try:
+                    image_file.seek(pos)
+                except Exception:
+                    pass
 
 
 image_analyzer = ImageAnalyzer()

@@ -1,15 +1,31 @@
 import axios from 'axios'
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api'
+const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '')
 
 const api = axios.create({
   baseURL: API_BASE,
 })
 
+function setAuthHeader(headers, token) {
+  if (!headers) return
+  if (typeof headers.set === 'function') {
+    headers.set('Authorization', `Bearer ${token}`)
+  } else {
+    headers.Authorization = `Bearer ${token}`
+  }
+}
+
+function clearAuthAndNotify() {
+  localStorage.removeItem('civicmind_access')
+  localStorage.removeItem('civicmind_refresh')
+  localStorage.removeItem('civicmind_user')
+  window.dispatchEvent(new Event('civicmind:auth-expired'))
+}
+
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('civicmind_access')
   if (token) {
-    config.headers.Authorization = `Bearer ${token}`
+    setAuthHeader(config.headers, token)
   }
   return config
 })
@@ -26,15 +42,19 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const original = error.config
-    if (error.response?.status === 401 && !original._retry) {
+    const url = original?.url || ''
+    const isAuthEndpoint = url.includes('/auth/login') || url.includes('/auth/refresh') || url.includes('/auth/register')
+
+    if (error.response?.status === 401 && original && !original._retry && !isAuthEndpoint) {
       const refresh = localStorage.getItem('civicmind_refresh')
       if (!refresh) {
+        clearAuthAndNotify()
         return Promise.reject(error)
       }
       if (isRefreshing) {
         return new Promise((resolve) => {
           refreshSubscribers.push((token) => {
-            original.headers.Authorization = `Bearer ${token}`
+            setAuthHeader(original.headers, token)
             resolve(api(original))
           })
         })
@@ -49,12 +69,10 @@ api.interceptors.response.use(
           localStorage.setItem('civicmind_refresh', res.data.refresh)
         }
         onRefreshed(newAccess)
-        original.headers.Authorization = `Bearer ${newAccess}`
+        setAuthHeader(original.headers, newAccess)
         return api(original)
       } catch (err) {
-        localStorage.removeItem('civicmind_access')
-        localStorage.removeItem('civicmind_refresh')
-        localStorage.removeItem('civicmind_user')
+        clearAuthAndNotify()
         return Promise.reject(err)
       } finally {
         isRefreshing = false

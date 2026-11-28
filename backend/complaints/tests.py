@@ -120,3 +120,48 @@ class CivicMindAPITests(APITestCase):
         retrain_resp = self.client.post("/api/ai/retrain/", {}, format="json")
         self.assertEqual(retrain_resp.status_code, status.HTTP_200_OK)
         self.assertIn("accuracy", retrain_resp.data)
+
+    def test_ai_preview_and_multipart_upload(self):
+        import io
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 64), color=(120, 120, 130)).save(buf, format="PNG")
+        img_file = SimpleUploadedFile("pothole.png", buf.getvalue(), content_type="image/png")
+
+        # AI preview works even without auth header
+        self.client.credentials()
+        ai_resp = self.client.post(
+            "/api/ai/analyze/",
+            {
+                "title": "Deep pothole near bus stop",
+                "description": "Large crater on asphalt road damaging cars",
+                "latitude": 12.9716,
+                "longitude": 77.5946,
+                "image": img_file,
+            },
+            format="multipart",
+        )
+        self.assertEqual(ai_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(ai_resp.data["classification"]["predicted_category"], "Road and potholes")
+        self.assertTrue(ai_resp.data["image_analysis"]["has_image"])
+
+        # Authenticated multipart complaint submission with image preserves stream
+        citizen_token, _ = self._auth_token("citizen1", "Citizen@123")
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {citizen_token}")
+        img_file2 = SimpleUploadedFile("pothole2.png", buf.getvalue(), content_type="image/png")
+        submit_resp = self.client.post(
+            "/api/complaints/",
+            {
+                "title": "Crater pothole outside school",
+                "description": "Waterlogged pothole on avenue",
+                "latitude": 12.9716,
+                "longitude": 77.5946,
+                "address": "School Road",
+                "image": img_file2,
+            },
+            format="multipart",
+        )
+        self.assertEqual(submit_resp.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(submit_resp.data["ai_analysis"]["image_analysis"]["has_image"])
