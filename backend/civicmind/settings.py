@@ -16,7 +16,8 @@ SECRET_KEY = os.getenv(
 )
 
 DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() in ("1", "true", "yes")
-VERCEL = bool(os.getenv("VERCEL"))
+VERCEL = bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+_WRITABLE_BASE = os.access(BASE_DIR, os.W_OK)
 
 ALLOWED_HOSTS = [
     h.strip()
@@ -143,7 +144,7 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "/media/"
-MEDIA_ROOT = Path("/tmp/media") if VERCEL else BASE_DIR / "media"
+MEDIA_ROOT = Path("/tmp/media") if (VERCEL or not _WRITABLE_BASE) else BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

@@ -6,6 +6,66 @@ import CivicMap from '../components/CivicMap'
 import Layout from '../components/Layout'
 import { PriorityBadge } from '../components/StatusBadge'
 
+function formatApiError(err, fallback) {
+  if (err.response?.status === 401) {
+    return 'Your session expired or is not authenticated. Please sign in again.'
+  }
+  if (err.response?.status === 413) {
+    return 'Uploaded image is too large for the server. Please select a smaller photo.'
+  }
+  const data = err.response?.data
+  if (!data) return err.message || fallback
+  if (typeof data === 'string') return data.slice(0, 200)
+  if (data.detail) return data.detail
+  if (Array.isArray(data.non_field_errors) && data.non_field_errors.length) {
+    return data.non_field_errors.join(' ')
+  }
+  const fieldMsgs = Object.entries(data)
+    .map(([field, msgs]) => {
+      const text = Array.isArray(msgs) ? msgs.join(', ') : String(msgs)
+      return `${field.charAt(0).toUpperCase() + field.slice(1)}: ${text}`
+    })
+    .filter(Boolean)
+  return fieldMsgs.length ? fieldMsgs.join(' | ') : fallback
+}
+
+async function compressImageIfNeeded(file) {
+  if (!file || file.size <= 1.5 * 1024 * 1024) return file
+  return new Promise((resolve) => {
+    const img = new Image()
+    const url = URL.createObjectURL(file)
+    img.onload = () => {
+      URL.revokeObjectURL(url)
+      const maxDim = 1600
+      let { width, height } = img
+      if (width > maxDim || height > maxDim) {
+        const scale = Math.min(maxDim / width, maxDim / height)
+        width = Math.round(width * scale)
+        height = Math.round(height * scale)
+      }
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(img, 0, 0, width, height)
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) return resolve(file)
+          const safeName = file.name.replace(/\.[^.]+$/, '') + '.jpg'
+          resolve(new File([blob], safeName, { type: 'image/jpeg' }))
+        },
+        'image/jpeg',
+        0.82,
+      )
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(url)
+      resolve(file)
+    }
+    img.src = url
+  })
+}
+
 export default function SubmitComplaintPage() {
   const navigate = useNavigate()
   const [categories, setCategories] = useState([])
@@ -44,16 +104,17 @@ export default function SubmitComplaintPage() {
     )
   }
 
-  const handleImageChange = (e) => {
+  const handleImageChange = async (e) => {
     const file = e.target.files?.[0]
     if (file) {
-      setImageFile(file)
-      setImagePreview(URL.createObjectURL(file))
+      const processed = await compressImageIfNeeded(file)
+      setImageFile(processed)
+      setImagePreview(URL.createObjectURL(processed))
     }
   }
 
   const runAIPreview = async () => {
-    if (!title && !description) {
+    if (!title.trim() && !description.trim()) {
       setError('Enter a complaint title and description to run AI analysis.')
       return
     }
@@ -61,10 +122,10 @@ export default function SubmitComplaintPage() {
     setAnalyzing(true)
     try {
       const fd = new FormData()
-      fd.append('title', title)
-      fd.append('description', description)
-      fd.append('latitude', latitude)
-      fd.append('longitude', longitude)
+      fd.append('title', title.trim())
+      fd.append('description', description.trim())
+      if (latitude !== '' && !Number.isNaN(Number(latitude))) fd.append('latitude', String(latitude))
+      if (longitude !== '' && !Number.isNaN(Number(longitude))) fd.append('longitude', String(longitude))
       if (imageFile) fd.append('image', imageFile)
       const res = await api.post('/ai/analyze/', fd)
       setAiPreview(res.data)
@@ -72,8 +133,7 @@ export default function SubmitComplaintPage() {
         setCategoryId(String(res.data.routing.category_id))
       }
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setError(detail || 'AI preview failed. You can still submit your complaint directly.')
+      setError(formatApiError(err, 'AI preview failed. You can still submit your complaint directly.'))
     } finally {
       setAnalyzing(false)
     }
@@ -82,27 +142,39 @@ export default function SubmitComplaintPage() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
+
+    const cleanTitle = title.trim()
+    const cleanDesc = description.trim()
+    const cleanAddress = address.trim()
+    const cleanLandmark = landmark.trim()
+    const latNum = Number(latitude)
+    const lonNum = Number(longitude)
+
+    if (!cleanTitle || !cleanDesc || !cleanAddress) {
+      setError('Please enter a non-empty Complaint Title, Detailed Description, and Street Address.')
+      return
+    }
+    if (latitude === '' || longitude === '' || Number.isNaN(latNum) || Number.isNaN(lonNum)) {
+      setError('Please select or enter valid GPS Latitude and Longitude coordinates.')
+      return
+    }
+
     setSubmitting(true)
     try {
       const fd = new FormData()
-      fd.append('title', title)
-      fd.append('description', description)
+      fd.append('title', cleanTitle)
+      fd.append('description', cleanDesc)
       if (categoryId) fd.append('category', categoryId)
-      fd.append('latitude', latitude)
-      fd.append('longitude', longitude)
-      fd.append('address', address)
-      fd.append('landmark', landmark)
+      fd.append('latitude', String(latNum))
+      fd.append('longitude', String(lonNum))
+      fd.append('address', cleanAddress)
+      fd.append('landmark', cleanLandmark)
       if (imageFile) fd.append('image', imageFile)
 
       const res = await api.post('/complaints/', fd)
       navigate(`/complaints/${res.data.id}`)
     } catch (err) {
-      if (err.response?.status === 401) {
-        setError('Your session expired or is not authenticated. Please sign in again.')
-      } else {
-        const detail = err.response?.data?.detail || 'Failed to submit complaint. Check all required fields.'
-        setError(detail)
-      }
+      setError(formatApiError(err, 'Failed to submit complaint. Check all required fields.'))
     } finally {
       setSubmitting(false)
     }
@@ -138,6 +210,7 @@ export default function SubmitComplaintPage() {
             <input
               type="text"
               required
+              maxLength={200}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Deep pothole near Metro Pillar 48 causing traffic jam"
@@ -198,6 +271,7 @@ export default function SubmitComplaintPage() {
               <input
                 type="text"
                 required
+                maxLength={255}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="e.g. 100 Feet Road, Indiranagar"
@@ -208,6 +282,7 @@ export default function SubmitComplaintPage() {
               <label className="block text-xs font-semibold text-slate-700 mb-1">Nearby Landmark</label>
               <input
                 type="text"
+                maxLength={200}
                 value={landmark}
                 onChange={(e) => setLandmark(e.target.value)}
                 placeholder="e.g. Opposite Metro Station Gate 2"
@@ -241,7 +316,7 @@ export default function SubmitComplaintPage() {
                   step="any"
                   required
                   value={latitude}
-                  onChange={(e) => setLatitude(Number(e.target.value))}
+                  onChange={(e) => setLatitude(e.target.value === '' ? '' : Number(e.target.value))}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono"
                 />
               </div>
@@ -252,7 +327,7 @@ export default function SubmitComplaintPage() {
                   step="any"
                   required
                   value={longitude}
-                  onChange={(e) => setLongitude(Number(e.target.value))}
+                  onChange={(e) => setLongitude(e.target.value === '' ? '' : Number(e.target.value))}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono"
                 />
               </div>
