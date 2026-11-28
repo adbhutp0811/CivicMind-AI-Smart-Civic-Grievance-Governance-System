@@ -41,8 +41,8 @@ Open `http://localhost:5173`. Vite proxies `/api` and `/media` to `http://127.0.
 CivicMind AI includes Vercel configurations and dependencies for deploying **Frontend** and **Backend** as separate Vercel projects:
 
 ### Frontend (`frontend/`)
-1. Root Directory: `frontend` (configured via `frontend/vercel.json` for Vite + React Router SPA rewrites, with `vercel` in `devDependencies`).
-2. Environment Variable: set `VITE_API_URL=https://<your-backend>.vercel.app/api` (see `frontend/.env.example`).
+1. Root Directory: `frontend` (configured via `frontend/vercel.json` for Vite + React Router SPA rewrites and `/api` proxy to `https://civic-mind-ai-smart-civic-grievance.vercel.app/`, with `vercel` in `devDependencies`).
+2. Environment Variable: `frontend/.env.production` sets `VITE_API_URL=https://civic-mind-ai-smart-civic-grievance.vercel.app/api` (also overrideable in Vercel Project Settings).
 3. Deploy via CLI: `cd frontend && npx vercel --prod`.
 
 ### Backend (`backend/`)
