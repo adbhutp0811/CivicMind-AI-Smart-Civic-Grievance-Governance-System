@@ -142,25 +142,24 @@ class LoginSerializer(serializers.Serializer):
         password = attrs.get("password", "")
         expected_role = attrs.get("expected_role") or None
 
-        username = identifier
+        candidate = None
         if "@" in identifier:
-            matched = User.objects.filter(email__iexact=identifier).first()
-            if matched:
-                username = matched.username
+            candidate = User.objects.filter(email__iexact=identifier).first()
+        if candidate is None:
+            candidate = User.objects.filter(username__iexact=identifier).first()
 
-        user = authenticate(username=username, password=password)
-        if not user:
+        if candidate is None or not candidate.check_password(password):
             raise serializers.ValidationError("Invalid credentials. Please check your username/email and password.")
-        if not user.is_active:
+        if not candidate.is_active:
             raise serializers.ValidationError("This account has been deactivated. Contact an administrator.")
-        if expected_role and user.role != expected_role:
+        if expected_role and candidate.role != expected_role:
             raise serializers.ValidationError(
-                f"Access denied: this account is registered as {user.get_role_display()}, not {expected_role.title()}."
+                f"Access denied: this account is registered as {candidate.get_role_display()}, not {expected_role.title()}."
             )
 
-        refresh = RefreshToken.for_user(user)
+        refresh = RefreshToken.for_user(candidate)
         return {
-            "user": user,
+            "user": candidate,
             "access": str(refresh.access_token),
             "refresh": str(refresh),
         }

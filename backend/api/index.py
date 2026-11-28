@@ -9,13 +9,19 @@ if str(BACKEND_DIR) not in sys.path:
 
 from civicmind.wsgi import application
 
-# When running on Vercel without a remote MySQL DB configured, initialize ephemeral /tmp SQLite on cold start
-if os.getenv("VERCEL") and os.getenv("DB_ENGINE", "sqlite").lower() != "mysql":
-    tmp_db = Path("/tmp/db.sqlite3")
-    if not tmp_db.exists():
+# When running on Vercel without a remote MySQL DB configured, ensure ephemeral /tmp SQLite is migrated & seeded
+if os.getenv("VERCEL") or os.getenv("VERCEL_ENV") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+    if os.getenv("DB_ENGINE", "sqlite").lower() != "mysql":
         from django.core.management import call_command
 
-        call_command("migrate", interactive=False, verbosity=0)
-        call_command("seed_civicmind", verbosity=0)
+        try:
+            from accounts.models import User
+
+            if not User.objects.exists():
+                call_command("migrate", interactive=False, verbosity=0)
+                call_command("seed_civicmind", verbosity=0)
+        except Exception:
+            call_command("migrate", interactive=False, verbosity=0)
+            call_command("seed_civicmind", verbosity=0)
 
 app = application
