@@ -4,6 +4,7 @@ import { MapPin, Sparkles } from 'lucide-react'
 import api from '../api/client'
 import CivicMap from '../components/CivicMap'
 import Layout from '../components/Layout'
+import { BackendWakeBanner } from '../components/LoadingState'
 import { useAuth } from '../context/AuthContext'
 
 export default function InteractiveMapPage() {
@@ -13,25 +14,32 @@ export default function InteractiveMapPage() {
   const [category, setCategory] = useState('')
   const [priority, setPriority] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [loadingMap, setLoadingMap] = useState(true)
 
   useEffect(() => {
     api.get('/categories/').then((r) => setCategories(r.data.results || r.data)).catch(() => {})
   }, [])
 
   useEffect(() => {
+    setLoadingMap(true)
     const params = {}
     if (category) params.category = category
     if (priority) params.priority = priority
     if (statusFilter) params.status = statusFilter
-    api.get('/complaints/map/', { params }).then((r) => setMarkers(r.data)).catch(() => {})
+    api
+      .get('/complaints/map/', { params })
+      .then((r) => setMarkers(r.data))
+      .catch(() => {})
+      .finally(() => setLoadingMap(false))
   }, [category, priority, statusFilter])
 
   const content = (
     <div className="space-y-4">
+      {!user && <BackendWakeBanner compact />}
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
           <MapPin className="h-4 w-4 text-indigo-600" />
-          Showing {markers.length} geolocated civic complaint(s)
+          {loadingMap ? 'Loading map markers...' : `Showing ${markers.length} geolocated civic complaint(s)`}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">

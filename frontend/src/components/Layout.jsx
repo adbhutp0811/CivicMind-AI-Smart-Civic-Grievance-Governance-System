@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import api from '../api/client'
 import { useAuth } from '../context/AuthContext'
+import { BackendWakeBanner } from './LoadingState'
 
 export default function Layout({ title, subtitle, children }) {
   const { user, logout } = useAuth()
@@ -218,7 +219,10 @@ export default function Layout({ title, subtitle, children }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">{children}</main>
+        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+          <BackendWakeBanner />
+          {children}
+        </main>
       </div>
     </div>
   )

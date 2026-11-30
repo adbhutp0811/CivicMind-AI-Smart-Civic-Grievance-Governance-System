@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Clock, FilePlus2, MapPin, Sparkles } from 
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import api from '../api/client'
 import Layout from '../components/Layout'
+import { DashboardSkeleton } from '../components/LoadingState'
 import { PriorityBadge, StatusBadge } from '../components/StatusBadge'
 
 const PIE_COLORS = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6']
@@ -12,11 +13,14 @@ export default function CitizenDashboard() {
   const [analytics, setAnalytics] = useState(null)
   const [recent, setRecent] = useState([])
   const [notifications, setNotifications] = useState([])
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    api.get('/complaints/analytics/').then((r) => setAnalytics(r.data)).catch(() => {})
-    api.get('/complaints/').then((r) => setRecent((r.data.results || r.data).slice(0, 6))).catch(() => {})
-    api.get('/notifications/').then((r) => setNotifications((r.data.results || r.data).slice(0, 5))).catch(() => {})
+    Promise.allSettled([
+      api.get('/complaints/analytics/').then((r) => setAnalytics(r.data)),
+      api.get('/complaints/').then((r) => setRecent((r.data.results || r.data).slice(0, 6))),
+      api.get('/notifications/').then((r) => setNotifications((r.data.results || r.data).slice(0, 5))),
+    ]).finally(() => setLoading(false))
   }, [])
 
   const kpis = analytics?.kpis || { total: 0, pending: 0, resolved: 0, critical_open: 0 }
@@ -26,6 +30,9 @@ export default function CitizenDashboard() {
       title="Citizen Governance Dashboard"
       subtitle="Track your civic complaints, AI triage insights, and real-time resolution updates."
     >
+      {loading ? (
+        <DashboardSkeleton cards={4} />
+      ) : (
       <div className="space-y-6">
         {/* KPI Row */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -184,6 +191,7 @@ export default function CitizenDashboard() {
           </div>
         </div>
       </div>
+      )}
     </Layout>
   )
 }

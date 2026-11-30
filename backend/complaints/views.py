@@ -1,5 +1,6 @@
 from datetime import timedelta
 from django.db.models import Avg, Count, Q
+from django.db.models.functions import TruncDate
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
@@ -8,7 +9,6 @@ from rest_framework.response import Response
 
 from accounts.models import Department, User
 from accounts.permissions import IsAdminUserRole, IsOfficerOrAdmin
-from ai_engine.pipeline import analyze_complaint
 
 from .models import (
     AuditLog,
@@ -85,7 +85,10 @@ class ComplaintViewSet(viewsets.ModelViewSet):
             "department",
             "assigned_officer",
             "duplicate_of",
-        ).prefetch_related("inspections", "feedback")
+            "feedback",
+        )
+        if self.action == "retrieve":
+            qs = qs.prefetch_related("inspections__officer")
 
         if user.is_authenticated:
             if user.role == "CITIZEN":
@@ -133,6 +136,8 @@ class ComplaintViewSet(viewsets.ModelViewSet):
         return [permissions.IsAuthenticated()]
 
     def create(self, request, *args, **kwargs):
+        from ai_engine.pipeline import analyze_complaint
+
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -495,11 +500,17 @@ class ComplaintViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"], permission_classes=[permissions.AllowAny])
     def public_summary(self, request):
-        total = Complaint.objects.count()
-        resolved = Complaint.objects.filter(status=Complaint.Status.RESOLVED).count()
-        in_progress = Complaint.objects.filter(
-            status__in=[Complaint.Status.ASSIGNED, Complaint.Status.IN_PROGRESS]
-        ).count()
+        agg = Complaint.objects.aggregate(
+            total=Count("id"),
+            resolved=Count("id", filter=Q(status=Complaint.Status.RESOLVED)),
+            in_progress=Count(
+                "id",
+                filter=Q(status__in=[Complaint.Status.ASSIGNED, Complaint.Status.IN_PROGRESS]),
+            ),
+        )
+        total = agg["total"] or 0
+        resolved = agg["resolved"] or 0
+        in_progress = agg["in_progress"] or 0
         departments = Department.objects.filter(is_active=True).count()
         return Response(
             {
@@ -525,12 +536,22 @@ class ComplaintViewSet(viewsets.ModelViewSet):
         else:
             base_qs = Complaint.objects.all()
 
-        total = base_qs.count()
-        resolved = base_qs.filter(status=Complaint.Status.RESOLVED).count()
-        pending = base_qs.exclude(status__in=[Complaint.Status.RESOLVED, Complaint.Status.REJECTED]).count()
-        critical = base_qs.filter(priority=Complaint.Priority.CRITICAL).exclude(
-            status=Complaint.Status.RESOLVED
-        ).count()
+        kpi_agg = base_qs.aggregate(
+            total=Count("id"),
+            resolved=Count("id", filter=Q(status=Complaint.Status.RESOLVED)),
+            pending=Count(
+                "id",
+                filter=~Q(status__in=[Complaint.Status.RESOLVED, Complaint.Status.REJECTED]),
+            ),
+            critical=Count(
+                "id",
+                filter=Q(priority=Complaint.Priority.CRITICAL) & ~Q(status=Complaint.Status.RESOLVED),
+            ),
+        )
+        total = kpi_agg["total"] or 0
+        resolved = kpi_agg["resolved"] or 0
+        pending = kpi_agg["pending"] or 0
+        critical = kpi_agg["critical"] or 0
 
         by_status = list(base_qs.values("status").annotate(count=Count("id")).order_by("-count"))
         by_priority = list(base_qs.values("priority").annotate(count=Count("id")).order_by("-count"))
@@ -540,36 +561,53 @@ class ComplaintViewSet(viewsets.ModelViewSet):
             .order_by("-count")
         )
 
-        # Department performance breakdown
-        dept_perf = []
-        for dept in Department.objects.filter(is_active=True):
-            d_qs = Complaint.objects.filter(department=dept)
-            d_total = d_qs.count()
-            d_res = d_qs.filter(status=Complaint.Status.RESOLVED).count()
-            dept_perf.append(
-                {
-                    "id": dept.id,
-                    "department": dept.name,
-                    "code": dept.code,
-                    "total": d_total,
-                    "resolved": d_res,
-                    "pending": d_total - d_res,
-                    "resolution_rate": round((d_res / d_total) * 100, 1) if d_total else 0.0,
-                }
+        # Single annotated query for department performance
+        dept_rows = (
+            Department.objects.filter(is_active=True)
+            .annotate(
+                total=Count("complaints"),
+                resolved=Count("complaints", filter=Q(complaints__status=Complaint.Status.RESOLVED)),
             )
+            .order_by("name")
+        )
+        dept_perf = [
+            {
+                "id": d.id,
+                "department": d.name,
+                "code": d.code,
+                "total": d.total,
+                "resolved": d.resolved,
+                "pending": d.total - d.resolved,
+                "resolution_rate": round((d.resolved / d.total) * 100, 1) if d.total else 0.0,
+            }
+            for d in dept_rows
+        ]
 
-        # Last 7 days trend
+        # Last 7 days trend using 2 grouped TruncDate queries instead of 14
         today = timezone.now().date()
+        start_day = today - timedelta(days=6)
+        submitted_map = {
+            row["day"]: row["c"]
+            for row in base_qs.filter(created_at__date__gte=start_day)
+            .annotate(day=TruncDate("created_at"))
+            .values("day")
+            .annotate(c=Count("id"))
+        }
+        resolved_map = {
+            row["day"]: row["c"]
+            for row in base_qs.filter(resolved_at__date__gte=start_day)
+            .annotate(day=TruncDate("resolved_at"))
+            .values("day")
+            .annotate(c=Count("id"))
+        }
         trend = []
         for offset in range(6, -1, -1):
             day = today - timedelta(days=offset)
-            submitted_day = base_qs.filter(created_at__date=day).count()
-            resolved_day = base_qs.filter(resolved_at__date=day).count()
             trend.append(
                 {
                     "date": day.strftime("%b %d"),
-                    "submitted": submitted_day,
-                    "resolved": resolved_day,
+                    "submitted": submitted_map.get(day, 0),
+                    "resolved": resolved_map.get(day, 0),
                 }
             )
 

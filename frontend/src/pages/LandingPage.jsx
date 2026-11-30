@@ -2,50 +2,72 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight,
-  Bot,
+  Building2,
   CheckCircle2,
+  ClipboardList,
+  Clock,
+  Construction,
+  Droplets,
+  HelpCircle,
   MapPin,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Users,
+  Waves,
   Zap,
 } from 'lucide-react'
 import api from '../api/client'
-import { useAuth } from '../context/AuthContext'
+import { BackendWakeBanner } from '../components/LoadingState'
 import { getHomeForRole } from '../components/ProtectedRoute'
+import { useAuth } from '../context/AuthContext'
 
 export default function LandingPage() {
   const { user } = useAuth()
   const [summary, setSummary] = useState(null)
+  const [loadingStats, setLoadingStats] = useState(true)
 
   useEffect(() => {
     api
       .get('/complaints/public_summary/')
       .then((res) => setSummary(res.data))
       .catch(() => {})
+      .finally(() => setLoadingStats(false))
   }, [])
 
   const features = [
     {
-      icon: Bot,
-      title: 'NLP Grievance Classification',
-      desc: 'TF-IDF & Logistic Regression automatically categorizes complaints across 8 civic domains with confidence scoring.',
+      icon: ClipboardList,
+      title: 'Automatic Issue Categorization',
+      desc: 'Every complaint is automatically sorted into the right civic service area and directed to the responsible municipal department.',
     },
     {
-      icon: Zap,
-      title: 'Smart Priority & SLA Prediction',
-      desc: 'Detects safety hazards, utility outages, and high-impact zones to assign Low, Medium, High, or Critical urgency.',
+      icon: Clock,
+      title: 'Urgency & Priority Assessment',
+      desc: 'Safety hazards, utility breakdowns, and issues near schools or hospitals are flagged for rapid response.',
     },
     {
       icon: MapPin,
-      title: 'Geospatial Duplicate Clustering',
-      desc: 'Combines Haversine GPS proximity with cosine text similarity to group nearby duplicate reports automatically.',
+      title: 'Duplicate Report Grouping',
+      desc: 'Nearby reports about the same neighborhood problem are linked together so field teams can resolve clusters efficiently.',
     },
     {
       icon: ShieldCheck,
-      title: 'Transparent Governance Workflow',
-      desc: 'End-to-end accountability from citizen upload to officer field inspection, before/after photos, and audit trails.',
+      title: 'Verifiable Field Resolution',
+      desc: 'Citizens track every stage of progress with officer inspection remarks, before-and-after photos, and resolution ratings.',
     },
+  ]
+
+  const civicCategories = [
+    { name: 'Road & Potholes', desc: 'Damaged roads, craters, footpaths, and sunken manholes', icon: Construction },
+    { name: 'Water Supply & Leakage', desc: 'Pipeline bursts, supply shortages, and tap contamination', icon: Droplets },
+    { name: 'Waste Management', desc: 'Overflowing bins, missed pickups, and illegal dumping', icon: Trash2 },
+    { name: 'Drainage & Sanitation', desc: 'Blocked drains, waterlogging, and sewage overflows', icon: Waves },
+    { name: 'Electricity & Streetlights', desc: 'Dark streets, damaged poles, and exposed wiring hazards', icon: Zap },
+    { name: 'Public Infrastructure', desc: 'Bus shelters, parks, libraries, and municipal facilities', icon: Building2 },
+    { name: 'Public Safety', desc: 'Broken traffic signals, unsafe structures, and street hazards', icon: ShieldAlert },
+    { name: 'Other Civic Issues', desc: 'Noise nuisances, encroachments, and neighborhood concerns', icon: HelpCircle },
   ]
 
   return (
@@ -107,14 +129,15 @@ export default function LandingPage() {
           <div className="lg:col-span-7 space-y-6">
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-xs font-semibold">
               <Sparkles className="h-3.5 w-3.5" />
-              AI-Powered Digital Governance Platform
+              Smart Civic Grievance &amp; Governance System
             </span>
             <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight">
               From Citizen Complaints to <span className="text-indigo-400">Intelligent Governance.</span>
             </h1>
             <p className="text-slate-300 text-base sm:text-lg max-w-2xl leading-relaxed">
-              CivicMind AI connects citizens, municipal officers, and city administrators through automated
-              NLP triage, priority prediction, geospatial duplicate detection, and verifiable field resolution.
+              CivicMind AI connects citizens, municipal field officers, and city administrators on one
+              transparent platform—turning everyday neighborhood issues like potholes, water leaks,
+              garbage buildup, and broken streetlights into fast, accountable civic action.
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
               <Link
@@ -134,46 +157,65 @@ export default function LandingPage() {
           </div>
 
           <div className="lg:col-span-5 grid grid-cols-2 gap-4">
+            <div className="col-span-2">
+              <BackendWakeBanner compact />
+            </div>
             <div className="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-5">
               <p className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Total Grievances</p>
               <p className="text-3xl font-extrabold text-white mt-2">
-                {summary ? summary.total_complaints : '—'}
+                {loadingStats ? (
+                  <span className="inline-block h-8 w-14 rounded bg-slate-700 animate-pulse" />
+                ) : (
+                  summary?.total_complaints ?? '0'
+                )}
               </p>
-              <p className="text-xs text-indigo-300 mt-1">Geolocated &amp; AI Triaged</p>
+              <p className="text-xs text-indigo-300 mt-1">Reported across the city</p>
             </div>
             <div className="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-5">
               <p className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Resolution Rate</p>
               <p className="text-3xl font-extrabold text-emerald-400 mt-2">
-                {summary ? `${summary.resolution_rate}%` : '—'}
+                {loadingStats ? (
+                  <span className="inline-block h-8 w-16 rounded bg-slate-700 animate-pulse" />
+                ) : (
+                  `${summary?.resolution_rate ?? 0}%`
+                )}
               </p>
-              <p className="text-xs text-slate-400 mt-1">Verified with Inspection Photos</p>
+              <p className="text-xs text-slate-400 mt-1">Verified with field photos</p>
             </div>
             <div className="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-5">
               <p className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Active Field Work</p>
               <p className="text-3xl font-extrabold text-amber-400 mt-2">
-                {summary ? summary.active_in_progress : '—'}
+                {loadingStats ? (
+                  <span className="inline-block h-8 w-14 rounded bg-slate-700 animate-pulse" />
+                ) : (
+                  summary?.active_in_progress ?? '0'
+                )}
               </p>
-              <p className="text-xs text-slate-400 mt-1">Assigned &amp; In Progress</p>
+              <p className="text-xs text-slate-400 mt-1">Assigned &amp; in progress</p>
             </div>
             <div className="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-5">
-              <p className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Departments</p>
+              <p className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Civic Departments</p>
               <p className="text-3xl font-extrabold text-sky-400 mt-2">
-                {summary ? summary.departments_connected : '7'}
+                {loadingStats ? (
+                  <span className="inline-block h-8 w-12 rounded bg-slate-700 animate-pulse" />
+                ) : (
+                  summary?.departments_connected ?? '7'
+                )}
               </p>
-              <p className="text-xs text-slate-400 mt-1">Connected Civic Agencies</p>
+              <p className="text-xs text-slate-400 mt-1">Connected public agencies</p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* AI Capabilities */}
+      {/* How the Platform Works */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 py-16">
         <div className="text-center max-w-2xl mx-auto mb-12">
           <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">
-            AI Intelligence Engine at Every Step
+            How CivicMind AI Improves Civic Governance
           </h2>
           <p className="text-slate-600 mt-2 text-sm sm:text-base">
-            Every grievance passes through our Python ML &amp; geospatial pipeline before reaching the field officer.
+            Built to eliminate delays, route grievances accurately, and keep citizens informed at every step.
           </p>
         </div>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -195,56 +237,96 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Three Portals */}
+      {/* Civic Services Covered */}
       <section className="bg-white border-t border-slate-200 py-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 grid md:grid-cols-3 gap-6">
-          {[
-            {
-              role: 'Citizen Portal',
-              icon: Users,
-              points: [
-                'GPS auto-capture & interactive Leaflet map pin',
-                'Live AI category, priority & duplicate preview',
-                'Real-time status timeline & satisfaction rating',
-              ],
-            },
-            {
-              role: 'Government Officer Portal',
-              icon: CheckCircle2,
-              points: [
-                'Smart workload-balanced complaint assignments',
-                'Accept or reject assignments with mandatory reason',
-                'Upload before-and-after inspection photographs',
-              ],
-            },
-            {
-              role: 'Administrator Console',
-              icon: ShieldCheck,
-              points: [
-                'City-wide analytics, SLA tracking & hotspot maps',
-                'Monitor AI accuracy & retrain classifier on live data',
-                'Manage departments, officers, categories & audit logs',
-              ],
-            },
-          ].map((card) => {
-            const Icon = card.icon
-            return (
-              <div key={card.role} className="rounded-2xl border border-slate-200 p-6 bg-slate-50">
-                <div className="flex items-center gap-3 mb-4">
-                  <Icon className="h-5 w-5 text-indigo-600" />
-                  <h3 className="font-bold text-slate-900">{card.role}</h3>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">
+              Civic Issues You Can Report
+            </h2>
+            <p className="text-slate-600 mt-2 text-sm sm:text-base">
+              Report problems across eight essential public service categories with exact location pins and photos.
+            </p>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {civicCategories.map((cat) => {
+              const Icon = cat.icon
+              return (
+                <div key={cat.name} className="rounded-xl border border-slate-200 bg-slate-50 p-4 flex items-start gap-3">
+                  <div className="h-9 w-9 rounded-lg bg-white border border-slate-200 text-indigo-600 flex items-center justify-center shrink-0">
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-sm">{cat.name}</h3>
+                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">{cat.desc}</p>
+                  </div>
                 </div>
-                <ul className="space-y-2.5 text-sm text-slate-600">
-                  {card.points.map((pt) => (
-                    <li key={pt} className="flex items-start gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <span>{pt}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )
-          })}
+              )
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Three Portals */}
+      <section className="bg-slate-50 border-t border-slate-200 py-16">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">
+              One Platform for Every Stakeholder
+            </h2>
+            <p className="text-slate-600 mt-2 text-sm sm:text-base">
+              Dedicated portals empower citizens, field officers, and city administrators to work together seamlessly.
+            </p>
+          </div>
+          <div className="grid md:grid-cols-3 gap-6">
+            {[
+              {
+                role: 'Citizen Portal',
+                icon: Users,
+                points: [
+                  'Pin exact issue locations on an interactive city map',
+                  'Upload photos and receive instant priority & department routing',
+                  'Track live progress updates and rate completed repairs',
+                ],
+              },
+              {
+                role: 'Government Officer Portal',
+                icon: CheckCircle2,
+                points: [
+                  'Receive balanced field assignments for your department',
+                  'Accept or decline tasks with clear justification notes',
+                  'Upload before-and-after inspection photographs as proof of work',
+                ],
+              },
+              {
+                role: 'Administrator Console',
+                icon: ShieldCheck,
+                points: [
+                  'Monitor city-wide grievance trends and neighborhood hotspots',
+                  'Coordinate departments, officers, categories, and response targets',
+                  'Review resolution quality and full accountability records',
+                ],
+              },
+            ].map((card) => {
+              const Icon = card.icon
+              return (
+                <div key={card.role} className="rounded-2xl border border-slate-200 p-6 bg-white shadow-xs">
+                  <div className="flex items-center gap-3 mb-4">
+                    <Icon className="h-5 w-5 text-indigo-600" />
+                    <h3 className="font-bold text-slate-900">{card.role}</h3>
+                  </div>
+                  <ul className="space-y-2.5 text-sm text-slate-600">
+                    {card.points.map((pt) => (
+                      <li key={pt} className="flex items-start gap-2">
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <span>{pt}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            })}
+          </div>
         </div>
       </section>
     </div>

@@ -4,7 +4,38 @@ const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '')
 
 const api = axios.create({
   baseURL: API_BASE,
+  timeout: 25000,
 })
+
+let activeRequests = 0
+let slowTimer = null
+let isSlow = false
+
+function notifySlow(nextSlow) {
+  if (isSlow === nextSlow) return
+  isSlow = nextSlow
+  window.dispatchEvent(new CustomEvent('civicmind:slow-request', { detail: { slow: nextSlow } }))
+}
+
+function startTracking() {
+  activeRequests += 1
+  if (activeRequests === 1 && !slowTimer) {
+    slowTimer = setTimeout(() => {
+      if (activeRequests > 0) notifySlow(true)
+    }, 1800)
+  }
+}
+
+function stopTracking() {
+  activeRequests = Math.max(0, activeRequests - 1)
+  if (activeRequests === 0) {
+    if (slowTimer) {
+      clearTimeout(slowTimer)
+      slowTimer = null
+    }
+    notifySlow(false)
+  }
+}
 
 function setAuthHeader(headers, token) {
   if (!headers) return
@@ -23,6 +54,7 @@ function clearAuthAndNotify() {
 }
 
 api.interceptors.request.use((config) => {
+  startTracking()
   const token = localStorage.getItem('civicmind_access')
   if (token) {
     setAuthHeader(config.headers, token)
@@ -39,13 +71,31 @@ function onRefreshed(newToken) {
 }
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    stopTracking()
+    return response
+  },
   async (error) => {
+    stopTracking()
     const original = error.config
     const url = original?.url || ''
     const isAuthEndpoint = url.includes('/auth/login') || url.includes('/auth/refresh') || url.includes('/auth/register')
 
-    if (error.response?.status === 401 && original && !original._retry && !isAuthEndpoint) {
+    // Retry idempotent GET once if serverless cold start returned 502/503/504 or transient network error
+    const method = (original?.method || 'get').toLowerCase()
+    const status = error.response?.status
+    if (
+      original &&
+      !original._coldRetry &&
+      method === 'get' &&
+      (!error.response || status === 502 || status === 503 || status === 504)
+    ) {
+      original._coldRetry = true
+      await new Promise((r) => setTimeout(r, 900))
+      return api(original)
+    }
+
+    if (status === 401 && original && !original._retry && !isAuthEndpoint) {
       const refresh = localStorage.getItem('civicmind_refresh')
       if (!refresh) {
         clearAuthAndNotify()
@@ -81,5 +131,13 @@ api.interceptors.response.use(
     return Promise.reject(error)
   },
 )
+
+let lastWarmupAt = 0
+export function warmUpBackend() {
+  const now = Date.now()
+  if (now - lastWarmupAt < 30000) return Promise.resolve()
+  lastWarmupAt = now
+  return api.get('/complaints/public_summary/').catch(() => {})
+}
 
 export default api

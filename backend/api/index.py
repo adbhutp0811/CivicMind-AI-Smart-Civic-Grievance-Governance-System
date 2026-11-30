@@ -19,7 +19,6 @@ if os.getenv("VERCEL") or os.getenv("VERCEL_ENV") or os.getenv("AWS_LAMBDA_FUNCT
             from complaints.models import Complaint
 
             if not User.objects.filter(username="citizen1").exists() or not Complaint.objects.exists():
-                call_command("migrate", interactive=False, verbosity=0)
                 call_command("seed_civicmind", verbosity=0)
         except Exception:
             call_command("migrate", interactive=False, verbosity=0)

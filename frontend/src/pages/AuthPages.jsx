@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AlertCircle, Shield, Sparkles, UserCheck, Users } from 'lucide-react'
+import { warmUpBackend } from '../api/client'
+import { BackendWakeBanner } from '../components/LoadingState'
 import { useAuth } from '../context/AuthContext'
 import { getHomeForRole } from '../components/ProtectedRoute'
 
@@ -18,6 +20,10 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    warmUpBackend()
+  }, [])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -90,6 +96,8 @@ export function LoginPage() {
               <span>{error}</span>
             </div>
           )}
+
+          <BackendWakeBanner compact />
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
@@ -173,6 +181,10 @@ export function RegisterPage() {
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
+  useEffect(() => {
+    warmUpBackend()
+  }, [])
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
@@ -212,6 +224,8 @@ export function RegisterPage() {
               <span>{error}</span>
             </div>
           )}
+
+          <BackendWakeBanner compact />
 
           <div className="grid sm:grid-cols-2 gap-3">
             <div>

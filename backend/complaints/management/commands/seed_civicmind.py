@@ -7,7 +7,7 @@ from django.utils.text import slugify
 from accounts.models import Department, User
 from ai_engine.classifier import classifier_instance
 from ai_engine.models import AIModelMetric
-from ai_engine.pipeline import analyze_complaint
+from ai_engine.priority_predictor import priority_predictor
 from complaints.models import (
     AuditLog,
     Complaint,
@@ -265,22 +265,27 @@ class Command(BaseCommand):
         ]
 
         for item in sample_complaints:
-            ai_res = analyze_complaint(
-                title=item["title"],
-                description=item["description"],
-                latitude=item["lat"],
-                longitude=item["lon"],
-            )
-            pred_cat_name = ai_res["classification"]["predicted_category"]
+            cls_res = classifier_instance.predict(item["title"], item["description"])
+            pred_cat_name = cls_res["predicted_category"]
+            prio_res = priority_predictor.predict(item["title"], item["description"], pred_cat_name)
             cat = cat_map.get(pred_cat_name) or cat_map["Other civic issues"]
             dept = cat.default_department
             officer = officer_map.get(dept.code) if dept else None
             if item["status"] in (Complaint.Status.SUBMITTED, Complaint.Status.UNDER_REVIEW):
                 officer = None
 
+            ai_res = {
+                "classification": cls_res,
+                "priority": prio_res,
+                "duplicates": {"is_potential_duplicate": False, "best_score": 0.0, "candidates": []},
+                "routing": {
+                    "category_id": cat.id,
+                    "department_id": dept.id if dept else None,
+                    "department_name": dept.name if dept else None,
+                },
+                "engine_version": "CivicMind-AI v1.0",
+            }
             dup_parent = None
-            if ai_res["duplicates"]["is_potential_duplicate"] and ai_res["duplicates"]["best_match_id"]:
-                dup_parent = Complaint.objects.filter(id=ai_res["duplicates"]["best_match_id"]).first()
 
             created_dt = timezone.now() - timedelta(days=item["days_ago"])
             resolved_dt = created_dt + timedelta(hours=18) if item["status"] == Complaint.Status.RESOLVED else None
@@ -291,9 +296,9 @@ class Command(BaseCommand):
                 description=item["description"],
                 category=cat,
                 ai_predicted_category=cat,
-                ai_confidence=ai_res["classification"]["confidence"],
-                priority=ai_res["priority"]["predicted_priority"],
-                ai_predicted_priority=ai_res["priority"]["predicted_priority"],
+                ai_confidence=cls_res["confidence"],
+                priority=prio_res["predicted_priority"],
+                ai_predicted_priority=prio_res["predicted_priority"],
                 status=item["status"],
                 latitude=item["lat"],
                 longitude=item["lon"],
@@ -303,7 +308,7 @@ class Command(BaseCommand):
                 assigned_officer=officer,
                 assignment_accepted=True if item["status"] in (Complaint.Status.IN_PROGRESS, Complaint.Status.RESOLVED) else None,
                 duplicate_of=dup_parent,
-                duplicate_score=ai_res["duplicates"]["best_score"],
+                duplicate_score=0.0,
                 ai_analysis=ai_res,
                 resolved_at=resolved_dt,
             )

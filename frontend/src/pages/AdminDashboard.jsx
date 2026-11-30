@@ -14,12 +14,18 @@ import {
 } from 'recharts'
 import api from '../api/client'
 import Layout from '../components/Layout'
+import { DashboardSkeleton } from '../components/LoadingState'
 
 export default function AdminDashboard() {
   const [analytics, setAnalytics] = useState(null)
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    api.get('/complaints/analytics/').then((r) => setAnalytics(r.data)).catch(() => {})
+    api
+      .get('/complaints/analytics/')
+      .then((r) => setAnalytics(r.data))
+      .catch(() => {})
+      .finally(() => setLoading(false))
   }, [])
 
   const kpis = analytics?.kpis || {
@@ -36,6 +42,9 @@ export default function AdminDashboard() {
       title="Administrator Governance Overview"
       subtitle="Citywide analytics, department SLA monitoring, and AI-assisted complaint orchestration."
     >
+      {loading ? (
+        <DashboardSkeleton cards={5} />
+      ) : (
       <div className="space-y-6">
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
@@ -175,6 +184,7 @@ export default function AdminDashboard() {
           </div>
         </div>
       </div>
+      )}
     </Layout>
   )
 }
